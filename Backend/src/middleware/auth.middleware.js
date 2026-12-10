@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 
 export function getJwtSecret() {
   const demoMode =
-    process.env.NODE_ENV !== "production" && process.env.DEMO_AUTH_ENABLED !== "false";
+    process.env.NODE_ENV !== "production" && process.env.DEMO_AUTH_ENABLED === "true";
   return (
     process.env.JWT_SECRET ||
     process.env.jwt_secret ||
@@ -11,7 +11,7 @@ export function getJwtSecret() {
 }
 
 function isDemoModeEnabled() {
-  return process.env.NODE_ENV !== "production" && process.env.DEMO_AUTH_ENABLED !== "false";
+  return process.env.NODE_ENV !== "production" && process.env.DEMO_AUTH_ENABLED === "true";
 }
 
 export function authUser(req, res, next) {
@@ -58,13 +58,6 @@ export function authUser(req, res, next) {
 export function authChatUser(req, res, next) {
   const guestSession = req.get("x-guest-session");
   if (!guestSession) return authUser(req, res, next);
-
-  if (!isDemoModeEnabled()) {
-    return res.status(401).json({
-      success: false,
-      message: "Guest chat sessions are disabled.",
-    });
-  }
 
   const secret = getJwtSecret();
   if (!secret) {

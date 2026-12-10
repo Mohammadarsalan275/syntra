@@ -40,7 +40,7 @@ export default function RegisterForm() {
           Join us
         </p>
         <h2 className="text-3xl font-bold text-white">Create account</h2>
-        {import.meta.env.DEV && import.meta.env.VITE_USE_DEMO_AUTH !== 'false' && (
+        {import.meta.env.DEV && import.meta.env.VITE_USE_DEMO_AUTH === 'true' && (
           <p className="text-sm text-slate-300">
             Demo accounts are kept while the backend is running.
           </p>

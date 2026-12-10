@@ -74,7 +74,7 @@ export default function LoginForm() {
         </label>
       </div>
 
-      {import.meta.env.DEV && import.meta.env.VITE_USE_DEMO_AUTH !== 'false' && (
+      {import.meta.env.DEV && import.meta.env.VITE_USE_DEMO_AUTH === 'true' && (
         <p className="text-center text-sm text-slate-300">
           Demo account: <span className="text-white">demo@nexora.com</span>
           {' / '}

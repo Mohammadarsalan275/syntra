@@ -5,36 +5,10 @@ const api = axios.create({
   withCredentials: true,
 });
 
-const GUEST_SESSION_KEY = "syntra-guest-session";
+const GUEST_SESSION_KEY = "syntra-guest-session-v2";
 let guestSessionRequest;
 
-api.interceptors.request.use((config) => {
-  if (typeof window !== "undefined") {
-    const token = window.localStorage.getItem("token");
-    if (token) {
-      config.headers.Authorization = "Bearer " + token;
-    } else {
-      delete config.headers.Authorization;
-    }
-  }
-  return config;
-});
-
-function isDemoToken(token) {
-  if (!token) return false;
-
-  try {
-    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(window.atob(payload)).demo === true;
-  } catch {
-    return false;
-  }
-}
-
 async function getGuestSession() {
-  const authToken = window.localStorage.getItem("token");
-  if (!isDemoToken(authToken)) return null;
-
   const existingSession = window.localStorage.getItem(GUEST_SESSION_KEY);
   if (existingSession) return existingSession;
 
@@ -69,6 +43,7 @@ export const sendMessage = async ({
   chatId,
   history,
   searchMode,
+  assistantMode,
   incognito,
   regenerate,
   document,
@@ -79,6 +54,7 @@ export const sendMessage = async ({
     chatId,
     history,
     searchMode,
+    assistantMode,
     incognito,
     regenerate,
     documentId,
@@ -90,6 +66,7 @@ export const sendMessage = async ({
     if (chatId) body.append("chatId", chatId);
     if (history) body.append("history", JSON.stringify(history));
     if (searchMode) body.append("searchMode", searchMode);
+    if (assistantMode) body.append("assistantMode", assistantMode);
     if (incognito) body.append("incognito", "true");
     if (regenerate) body.append("regenerate", "true");
     if (documentId) body.append("documentId", documentId);
@@ -113,6 +90,15 @@ export const importLocalChats = async (chats) => {
     method: "post",
     url: "/api/chat/chats/import",
     data: { chats },
+  });
+  return response.data;
+};
+
+export const factCheckAnswer = async (answer) => {
+  const response = await chatRequest({
+    method: "post",
+    url: "/api/chat/fact-check",
+    data: { answer },
   });
   return response.data;
 };

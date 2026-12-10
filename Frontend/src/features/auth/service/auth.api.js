@@ -6,8 +6,7 @@ const api = axios.create({
 });
 
 const useDemoAuth =
-  import.meta.env.VITE_USE_DEMO_AUTH === 'true' ||
-  (!import.meta.env.PROD && import.meta.env.VITE_USE_DEMO_AUTH !== 'false');
+  import.meta.env.DEV && import.meta.env.VITE_USE_DEMO_AUTH === 'true';
 
 function setAuthToken(token) {
   if (typeof window === 'undefined') return;

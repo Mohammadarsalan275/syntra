@@ -2,13 +2,14 @@ import { Router } from "express";
 import {
   deleteChat,
   createGuestSession,
+  factCheck,
   getChats,
   importLocalChats,
   getMessages,
   renameChat,
   sendMessage,
 } from "../controllers/chat.controller.js";
-import { authChatUser, authUser } from "../middleware/auth.middleware.js";
+import { authChatUser } from "../middleware/auth.middleware.js";
 import multer from "multer";
 
 const router = Router();
@@ -37,7 +38,8 @@ function handleDocumentUpload(req, res, next) {
   });
 }
 
-router.post("/guest-session", authUser, createGuestSession);
+router.post("/guest-session", createGuestSession);
+router.post("/fact-check", authChatUser, factCheck);
 router.post("/chats/import", authChatUser, importLocalChats);
 router.post("/send", authChatUser, handleDocumentUpload, sendMessage);
 router.get("/chats", authChatUser, getChats);

@@ -34,7 +34,10 @@ async function startServer() {
     try {
       await connectDB();
     } catch (error) {
-      if (process.env.NODE_ENV === "production" || process.env.DEMO_AUTH_ENABLED === "false") {
+      const demoFallbackEnabled =
+        process.env.NODE_ENV !== "production" &&
+        process.env.DEMO_AUTH_ENABLED === "true";
+      if (!demoFallbackEnabled) {
         throw error;
       }
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteChat as deleteChatRequest,
+  factCheckAnswer as requestFactCheck,
   getChats,
   importLocalChats,
   renameChat,
@@ -76,10 +77,39 @@ const suggestions = [
   { title: 'Get inspired', prompt: 'Give me some creative ideas for ' },
 ];
 
+const codingSuggestions = [
+  {
+    title: 'Generate code',
+    description: 'Build a function or feature',
+    prompt: 'Write code for [describe what you need]. Use [language/framework], explain important choices, and include a usage example:\n\n',
+  },
+  {
+    title: 'Debug errors',
+    description: 'Find and fix a bug',
+    prompt: 'Help me debug this code. Explain the likely cause, suggest a fix, and call out any assumptions:\n\n',
+  },
+  {
+    title: 'Explain code',
+    description: 'Understand what a snippet does',
+    prompt: 'Explain this code step by step, including its purpose and any important edge cases:\n\n',
+  },
+  {
+    title: 'Convert code',
+    description: 'Translate code to another language',
+    prompt: 'Convert the following code from [source language] to [target language]. Preserve its behavior and explain any important differences:\n\n',
+  },
+  {
+    title: 'Generate project structure',
+    description: 'Plan folders and key files',
+    prompt: 'Create a project structure for [describe your project] using [language/framework]. Show the directory tree, explain the key files, and include setup and run instructions.',
+  },
+];
+
 export default function Dashboard() {
   const [chats, setChats] = useState(loadChats);
   const initialChatIds = useRef(new Set(chats.map((chat) => chat.id)));
   const [activeChatId, setActiveChatId] = useState(null);
+  const [workspaceMode, setWorkspaceMode] = useState('chat');
   const [message, setMessage] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchMode, setSearchMode] = useState('none');
@@ -90,12 +120,15 @@ export default function Dashboard() {
   const [chatTitleDraft, setChatTitleDraft] = useState('');
   const [actionError, setActionError] = useState('');
   const [copiedMessageId, setCopiedMessageId] = useState('');
+  const [factCheckerEnabled, setFactCheckerEnabled] = useState(true);
+  const [factChecks, setFactChecks] = useState({});
   const [documentFile, setDocumentFile] = useState(null);
   const textareaRef = useRef(null);
   const documentInputRef = useRef(null);
   const chatHydrationRequest = useRef(null);
   const isDark = theme === 'dark';
   const activeChat = chats.find((chat) => chat.id === activeChatId);
+  const activeAssistantMode = activeChat?.assistantMode ?? workspaceMode;
   const activeDocument = [...(activeChat?.messages ?? [])]
     .reverse()
     .find((item) => item.role === 'user' && item.documentId);
@@ -126,6 +159,7 @@ export default function Dashboard() {
               localId: chat.id,
               title: chat.title,
               messages: chat.messages,
+              assistantMode: chat.assistantMode,
             })),
           );
           importedLocalIds = new Set(
@@ -190,12 +224,18 @@ export default function Dashboard() {
     }
   }, [theme]);
 
-  function startNewChat() {
+  function startNewChat(mode = workspaceMode) {
     setActiveChatId(null);
+    setWorkspaceMode(mode);
     setMessage('');
     setDocumentFile(null);
     setSidebarOpen(false);
     textareaRef.current?.focus();
+  }
+
+  function switchWorkspaceMode(mode) {
+    if (mode === workspaceMode || isSending) return;
+    startNewChat(mode);
   }
 
   function toggleIncognito() {
@@ -209,12 +249,42 @@ export default function Dashboard() {
     void sendContent(message.trim());
   }
 
+  async function checkAnswer(chatId, messageIndex, answer) {
+    const key = `${chatId}:${messageIndex}`;
+    setFactChecks((previous) => ({
+      ...previous,
+      [key]: { status: 'checking' },
+    }));
+
+    try {
+      const report = await requestFactCheck(answer);
+      setFactChecks((previous) => ({
+        ...previous,
+        [key]: { status: 'complete', report },
+      }));
+    } catch (error) {
+      console.error('Unable to fact-check response.', error);
+      setFactChecks((previous) => ({
+        ...previous,
+        [key]: {
+          status: 'error',
+          message:
+            error.response?.data?.message ||
+            'Unable to verify this response. Check the backend and search provider settings.',
+        },
+      }));
+    }
+  }
+
   async function sendContent(content) {
     if (!content || isSending) return;
 
     const requestedSearchMode = searchMode;
+    const requestedAssistantMode = activeAssistantMode;
     const timestamp = new Date().toISOString();
     const existingChat = chats.find((chat) => chat.id === activeChatId);
+    const checkAnswerAfterResponse =
+      factCheckerEnabled && !isIncognito && existingChat?.incognito !== true;
     const newChatId = existingChat?.id ?? crypto.randomUUID();
     const attachedDocumentId = documentFile ? undefined : activeDocument?.documentId;
     const userMessage = {
@@ -258,6 +328,7 @@ export default function Dashboard() {
         updatedAt: timestamp,
         incognito: isIncognito,
         localOnly: true,
+        assistantMode: requestedAssistantMode,
       };
 
       setChats((previousChats) => [newChat, ...previousChats]);
@@ -275,6 +346,7 @@ export default function Dashboard() {
             localId: existingChat.id,
             title: existingChat.title,
             messages: existingChat.messages,
+            assistantMode: existingChat.assistantMode,
           }]);
           serverChatId = importResponse.imported.find(
             ({ localId }) => localId === existingChat.id,
@@ -292,6 +364,7 @@ export default function Dashboard() {
         chatId: serverChatId,
         history: existingChat?.messages ?? [],
         searchMode: requestedSearchMode,
+        assistantMode: requestedAssistantMode,
         incognito: existingChat?.incognito === true || isIncognito,
         document: documentFile,
         documentId: attachedDocumentId,
@@ -310,6 +383,7 @@ export default function Dashboard() {
                   id: persistedChatId,
                   title: response.chat?.title || chat.title,
                   localOnly: response.localOnly ?? !response.chat,
+                  assistantMode: response.assistantMode ?? requestedAssistantMode,
                   messages: [
                     ...chat.messages.map((item, index) =>
                       index === userMessageIndex && response.document
@@ -325,6 +399,7 @@ export default function Dashboard() {
                       content: assistantReply,
                       sources: response.sources ?? [],
                       searchMode: response.searchMode ?? requestedSearchMode,
+                      assistantMode: response.assistantMode ?? requestedAssistantMode,
                     },
                   ],
                   updatedAt: new Date().toISOString(),
@@ -336,6 +411,9 @@ export default function Dashboard() {
       setActiveChatId((currentChatId) =>
         currentChatId === newChatId ? persistedChatId : currentChatId,
       );
+      if (checkAnswerAfterResponse) {
+        void checkAnswer(persistedChatId, userMessageIndex + 1, assistantReply);
+      }
       if (response.document) setDocumentFile(null);
     } catch (error) {
       console.error('Unable to get AI response.', error);
@@ -436,6 +514,7 @@ export default function Dashboard() {
             localId: chat.id,
             title: chat.title,
             messages: chat.messages,
+            assistantMode: chat.assistantMode,
           }]);
           serverChatId = importResponse.imported.find(
             ({ localId }) => localId === chat.id,
@@ -453,6 +532,7 @@ export default function Dashboard() {
         chatId: serverChatId,
         history: chat.messages.slice(0, userIndex),
         searchMode: chat.messages[assistantIndex].searchMode ?? 'none',
+        assistantMode: chat.assistantMode ?? 'chat',
         incognito: chat.incognito === true,
         regenerate: Boolean(serverChatId),
         document:
@@ -481,6 +561,7 @@ export default function Dashboard() {
                         content: response.message,
                         sources: response.sources ?? [],
                         searchMode: response.searchMode ?? 'none',
+                        assistantMode: response.assistantMode ?? chat.assistantMode ?? 'chat',
                       }
                     : entry,
                 ),
@@ -493,6 +574,9 @@ export default function Dashboard() {
         setActiveChatId((currentChatId) =>
           currentChatId === chat.id ? replacementChatId : currentChatId,
         );
+      }
+      if (factCheckerEnabled && !chat.incognito) {
+        void checkAnswer(replacementChatId, assistantIndex, response.message);
       }
     } catch (error) {
       console.error('Unable to regenerate AI response.', error);
@@ -578,7 +662,7 @@ export default function Dashboard() {
 
         <button
           type="button"
-          onClick={startNewChat}
+          onClick={() => startNewChat()}
           className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
             isDark
               ? 'border-white/10 hover:bg-[#262626]'
@@ -588,6 +672,61 @@ export default function Dashboard() {
           <NewChatIcon />
           <span>New chat</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => switchWorkspaceMode('chat')}
+          aria-pressed={workspaceMode === 'chat' && !activeChatId}
+          className={`mt-2 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
+            workspaceMode === 'chat' && !activeChatId
+              ? isDark
+                ? 'border-white/15 bg-[#262626] text-white'
+                : 'border-slate-400 bg-slate-200 text-slate-900'
+              : isDark
+                ? 'border-white/10 text-[#c5c5c5] hover:bg-[#262626]'
+                : 'border-slate-300 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          <span aria-hidden="true" className="font-mono text-xs font-semibold">S</span>
+          <span>Smart AI Chat</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => switchWorkspaceMode('coding')}
+          aria-pressed={workspaceMode === 'coding' && !activeChatId}
+          className={`mt-2 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
+            workspaceMode === 'coding' && !activeChatId
+              ? 'border-violet-400/40 bg-violet-400/10 text-violet-300'
+              : isDark
+                ? 'border-white/10 text-[#c5c5c5] hover:bg-[#262626]'
+                : 'border-slate-300 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          <span aria-hidden="true" className="font-mono text-xs font-semibold">{'</>'}</span>
+          <span>AI Coding Assistant</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFactCheckerEnabled((enabled) => !enabled)}
+          aria-pressed={factCheckerEnabled}
+          className={`mt-2 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
+            factCheckerEnabled
+              ? 'border-amber-400/40 bg-amber-400/10 text-amber-300'
+              : isDark
+                ? 'border-white/10 text-[#c5c5c5] hover:bg-[#262626]'
+                : 'border-slate-300 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          <span aria-hidden="true" className="font-mono text-sm font-semibold">✓</span>
+          <span className="min-w-0 flex-1">Trust Score / Fact Checker</span>
+          <span className="text-[10px] uppercase tracking-wide">
+            {factCheckerEnabled ? 'On' : 'Off'}
+          </span>
+        </button>
+        <p className={`px-3 pt-1 text-[11px] leading-4 ${isDark ? 'text-[#777]' : 'text-slate-500'}`}>
+          Checks new responses against web sources.
+        </p>
 
         <div className="mt-8 min-h-0 flex-1 overflow-y-auto">
           <p className={`mb-2 px-3 text-xs font-medium ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>Recent</p>
@@ -643,6 +782,7 @@ export default function Dashboard() {
                         type="button"
                         onClick={() => {
                           setActiveChatId(chat.id);
+                          setWorkspaceMode(chat.assistantMode ?? 'chat');
                           setDocumentFile(null);
                           setSidebarOpen(false);
                         }}
@@ -722,27 +862,14 @@ export default function Dashboard() {
                 <path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
               </svg>
             </button>
-            <span className={`text-sm font-medium ${isDark ? 'text-[#ececec]' : 'text-slate-800'}`}>Syntra</span>
+            <span className={`text-sm font-medium ${isDark ? 'text-[#ececec]' : 'text-slate-800'}`}>
+              {activeAssistantMode === 'coding' ? 'AI Coding Assistant' : 'Syntra'}
+            </span>
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={`size-4 ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>
               <path d="m6 8 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleIncognito}
-              disabled={isSending}
-              aria-pressed={isIncognito}
-              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                isIncognito
-                  ? 'border-violet-400/50 bg-violet-400/15 text-violet-300'
-                  : isDark
-                    ? 'border-white/10 text-[#c5c5c5] hover:bg-white/10'
-                    : 'border-slate-300 text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              {isIncognito ? 'Incognito on' : 'Incognito'}
-            </button>
             <button
               type="button"
               onClick={() => setTheme((currentTheme) => currentTheme === 'dark' ? 'light' : 'dark')}
@@ -761,6 +888,60 @@ export default function Dashboard() {
           </div>
         </header>
 
+        <div className={`flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6 ${
+          isDark ? 'border-white/10' : 'border-slate-200'
+        }`}>
+          <button
+            type="button"
+            aria-pressed={searchMode === 'internet'}
+            disabled={isSending}
+            onClick={() =>
+              setSearchMode((mode) => (mode === 'internet' ? 'none' : 'internet'))
+            }
+            className={`rounded-full border px-3 py-1.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              searchMode === 'internet'
+                ? 'border-sky-400/50 bg-sky-400/15 text-sky-200'
+                : isDark
+                  ? 'border-white/10 text-[#a3a3a3] hover:border-white/25 hover:text-white'
+                  : 'border-slate-300 text-slate-600 hover:border-slate-400 hover:text-slate-900'
+            }`}
+          >
+            Internet search
+          </button>
+          <button
+            type="button"
+            aria-pressed={searchMode === 'deep'}
+            disabled={isSending}
+            onClick={() =>
+              setSearchMode((mode) => (mode === 'deep' ? 'none' : 'deep'))
+            }
+            className={`rounded-full border px-3 py-1.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              searchMode === 'deep'
+                ? 'border-violet-400/50 bg-violet-400/15 text-violet-200'
+                : isDark
+                  ? 'border-white/10 text-[#a3a3a3] hover:border-white/25 hover:text-white'
+                  : 'border-slate-300 text-slate-600 hover:border-slate-400 hover:text-slate-900'
+            }`}
+          >
+            Deep search
+          </button>
+          <button
+            type="button"
+            onClick={toggleIncognito}
+            disabled={isSending}
+            aria-pressed={isIncognito}
+            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              isIncognito
+                ? 'border-violet-400/50 bg-violet-400/15 text-violet-300'
+                : isDark
+                  ? 'border-white/10 text-[#c5c5c5] hover:bg-white/10'
+                  : 'border-slate-300 text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {isIncognito ? 'Incognito on' : 'Incognito'}
+          </button>
+        </div>
+
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 overflow-y-auto px-4">
             {actionError && (
@@ -775,7 +956,9 @@ export default function Dashboard() {
             )}
             {activeChat?.messages.length ? (
               <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 py-10 md:py-14">
-                {activeChat.messages.map((chatMessage, index) => (
+                {activeChat.messages.map((chatMessage, index) => {
+                  const factCheck = factChecks[`${activeChat.id}:${index}`];
+                  return (
                   <article key={`${activeChat.id}-${index}`} className="flex gap-4">
                     <div className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
                       isDark ? 'bg-[#343434] text-white' : 'bg-slate-200 text-slate-700'
@@ -817,8 +1000,171 @@ export default function Dashboard() {
                           </ul>
                         </div>
                       )}
+                      {chatMessage.role === 'assistant' && factCheck && (
+                        <section
+                          aria-label="Trust score fact check"
+                          className={`mt-4 rounded-2xl border p-4 ${
+                            isDark
+                              ? 'border-white/10 bg-[#181818]'
+                              : 'border-slate-200 bg-slate-50'
+                          }`}
+                        >
+                          {factCheck.status === 'checking' && (
+                            <p role="status" className="text-sm text-amber-300">
+                              Checking claims against web sources…
+                            </p>
+                          )}
+                          {factCheck.status === 'error' && (
+                            <p role="alert" className="text-sm text-red-400">
+                              Fact check failed: {factCheck.message}
+                            </p>
+                          )}
+                          {factCheck.status === 'complete' && (
+                            <>
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                <p className="text-sm font-semibold text-amber-300">
+                                  Trust score: {factCheck.report.trustScore === null
+                                    ? 'Not rated'
+                                    : `${factCheck.report.trustScore}%`}
+                                </p>
+                                <p className={`text-xs ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
+                                  Confidence: {factCheck.report.confidenceScore === null
+                                    ? 'N/A'
+                                    : `${factCheck.report.confidenceScore}%`}
+                                </p>
+                              </div>
+                              <p className={`mt-1 text-[11px] leading-5 ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>
+                                Trust score is the share of claims supported by the search results; it is not a guarantee.
+                              </p>
+                              {factCheck.report.claims.length === 0 ? (
+                                <p className={`mt-3 text-sm ${isDark ? 'text-[#c5c5c5]' : 'text-slate-600'}`}>
+                                  No verifiable factual claims were found.
+                                </p>
+                              ) : (
+                                <ul className="mt-3 space-y-3">
+                                  {factCheck.report.claims.map((claim, claimIndex) => {
+                                    const statusTone = claim.status === 'Verified'
+                                      ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                                      : claim.status === 'Disputed'
+                                        ? 'border-red-400/30 bg-red-400/10 text-red-300'
+                                        : 'border-amber-400/30 bg-amber-400/10 text-amber-300';
+                                    const citedSources = claim.sourceNumbers
+                                      .map((sourceNumber) =>
+                                        factCheck.report.sources.find(
+                                          (source) => source.number === sourceNumber,
+                                        ),
+                                      )
+                                      .filter(Boolean);
+
+                                    return (
+                                      <li
+                                        key={`${claim.claim}-${claimIndex}`}
+                                        className={`rounded-xl border p-3 ${
+                                          isDark ? 'border-white/10' : 'border-slate-200'
+                                        }`}
+                                      >
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${statusTone}`}>
+                                            {claim.status}
+                                          </span>
+                                          <span className={`text-[11px] ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>
+                                            Confidence {claim.confidence}%
+                                          </span>
+                                        </div>
+                                        <p className={`mt-2 text-sm leading-5 ${isDark ? 'text-[#ececec]' : 'text-slate-800'}`}>
+                                          {claim.claim}
+                                        </p>
+                                        {claim.explanation && (
+                                          <p className={`mt-1 text-xs leading-5 ${isDark ? 'text-[#a3a3a3]' : 'text-slate-600'}`}>
+                                            {claim.explanation}
+                                          </p>
+                                        )}
+                                        {citedSources.length > 0 ? (
+                                          <div className="mt-2 flex flex-wrap gap-2">
+                                            {citedSources.map((source) => (
+                                              <a
+                                                key={source.number}
+                                                href={source.url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex max-w-full items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-200 underline decoration-amber-400/50 underline-offset-2"
+                                              >
+                                                <span>[{source.number}]</span>
+                                                <mark className="truncate bg-amber-300/20 text-amber-100">
+                                                  {source.title}
+                                                </mark>
+                                              </a>
+                                            ))}
+                                          </div>
+                                        ) : (
+                                          <p className={`mt-2 text-[11px] ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>
+                                            No source directly supports this claim.
+                                          </p>
+                                        )}
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              )}
+                              {factCheck.report.sources.length > 0 && (
+                                <details className="mt-3">
+                                  <summary className={`cursor-pointer text-xs font-medium ${isDark ? 'text-[#c5c5c5]' : 'text-slate-600'}`}>
+                                    Review all {factCheck.report.sources.length} sources
+                                  </summary>
+                                  <ul className="mt-2 space-y-2">
+                                    {factCheck.report.sources.map((source) => {
+                                      const cited = factCheck.report.claims.some((claim) =>
+                                        claim.sourceNumbers.includes(source.number),
+                                      );
+                                      return (
+                                        <li key={source.number}>
+                                          <a
+                                            href={source.url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className={`block rounded-lg border p-2 text-xs ${
+                                              cited
+                                                ? 'border-amber-400/40 bg-amber-400/10'
+                                                : isDark
+                                                  ? 'border-white/10'
+                                                  : 'border-slate-200'
+                                            }`}
+                                          >
+                                            <span className={cited ? 'text-amber-200' : isDark ? 'text-[#c5c5c5]' : 'text-slate-700'}>
+                                              [{source.number}] {source.title}
+                                            </span>
+                                            {source.excerpt && (
+                                              <span className={`mt-1 block leading-5 ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>
+                                                {cited ? (
+                                                  <mark className="bg-amber-300/20 text-amber-100">
+                                                    {source.excerpt}
+                                                  </mark>
+                                                ) : source.excerpt}
+                                              </span>
+                                            )}
+                                          </a>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                </details>
+                              )}
+                            </>
+                          )}
+                        </section>
+                      )}
                       {chatMessage.role === 'assistant' && (
                         <div className="mt-2 flex items-center gap-3">
+                          <button
+                            type="button"
+                            disabled={factCheck?.status === 'checking'}
+                            onClick={() => void checkAnswer(activeChat.id, index, chatMessage.content)}
+                            className={`text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                              isDark ? 'text-amber-300 hover:text-amber-200' : 'text-amber-700 hover:text-amber-800'
+                            }`}
+                          >
+                            {factCheck?.status === 'checking' ? 'Checking…' : 'Fact check'}
+                          </button>
                           {index === lastAssistantMessageIndex && (
                             <button
                               type="button"
@@ -844,20 +1190,26 @@ export default function Dashboard() {
                       )}
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center pb-10">
                 <div className="mb-8 text-center">
                   <div className="mx-auto mb-5 flex size-12 items-center justify-center rounded-2xl bg-violet-500/15 text-xl font-semibold text-violet-300">
-                    S
+                    {activeAssistantMode === 'coding' ? '</>' : 'S'}
                   </div>
                   <h1 className={`text-2xl font-semibold tracking-tight sm:text-3xl ${isDark ? 'text-[#f4f4f4]' : 'text-slate-900'}`}>
-                    What can I help with?
+                    {activeAssistantMode === 'coding' ? 'Your AI Coding Assistant' : 'What can I help with?'}
                   </h1>
+                  {activeAssistantMode === 'coding' && (
+                    <p className={`mt-2 text-sm ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
+                      Explain code, translate it between languages, or plan a project structure.
+                    </p>
+                  )}
                 </div>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {suggestions.map((suggestion) => (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {(activeAssistantMode === 'coding' ? codingSuggestions : suggestions).map((suggestion) => (
                     <button
                       key={suggestion.title}
                       type="button"
@@ -875,7 +1227,7 @@ export default function Dashboard() {
                         {suggestion.title}
                       </span>
                       <span className={`mt-1 block text-xs ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>
-                        {suggestion.prompt.trim()}
+                        {suggestion.description ?? suggestion.prompt.trim()}
                       </span>
                     </button>
                   ))}
@@ -954,8 +1306,8 @@ export default function Dashboard() {
                 }}
                 onKeyDown={handleComposerKeyDown}
                 rows={1}
-                placeholder="Message Syntra"
-                aria-label="Message Syntra"
+                placeholder={activeAssistantMode === 'coding' ? 'Ask about code or describe a project' : 'Message Syntra'}
+                aria-label={activeAssistantMode === 'coding' ? 'Message the AI Coding Assistant' : 'Message Syntra'}
                 className={`block max-h-{180px} min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-5 outline-none ${
                   isDark
                     ? 'text-white placeholder:text-[#8e8e8e]'
@@ -964,40 +1316,6 @@ export default function Dashboard() {
               />
               <div className="flex items-center justify-between px-1 pb-0.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    aria-pressed={searchMode === 'internet'}
-                    disabled={isSending}
-                    onClick={() =>
-                      setSearchMode((mode) => (mode === 'internet' ? 'none' : 'internet'))
-                    }
-                    className={`rounded-full border px-3 py-1.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                      searchMode === 'internet'
-                        ? 'border-sky-400/50 bg-sky-400/15 text-sky-200'
-                        : isDark
-                          ? 'border-white/10 text-[#a3a3a3] hover:border-white/25 hover:text-white'
-                          : 'border-slate-300 text-slate-600 hover:border-slate-400 hover:text-slate-900'
-                    }`}
-                  >
-                    Internet search
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={searchMode === 'deep'}
-                    disabled={isSending}
-                    onClick={() =>
-                      setSearchMode((mode) => (mode === 'deep' ? 'none' : 'deep'))
-                    }
-                    className={`rounded-full border px-3 py-1.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                      searchMode === 'deep'
-                        ? 'border-violet-400/50 bg-violet-400/15 text-violet-200'
-                        : isDark
-                          ? 'border-white/10 text-[#a3a3a3] hover:border-white/25 hover:text-white'
-                          : 'border-slate-300 text-slate-600 hover:border-slate-400 hover:text-slate-900'
-                    }`}
-                  >
-                    Deep research
-                  </button>
                   <button
                     type="button"
                     disabled={isSending}

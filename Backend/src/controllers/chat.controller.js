@@ -7,6 +7,7 @@ import jwt from "jsonwebtoken";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getJwtSecret } from "../middleware/auth.middleware.js";
 import { generateResponse, generateTitle } from "../service/ai.service.js";
+import { factCheckAnswer } from "../service/fact-check.service.js";
 import { extractDocumentText } from "../service/document.service.js";
 import { deepSearchInternet, searchInternet } from "../service/internet.service.js";
 
@@ -32,14 +33,7 @@ function isDatabaseConnected() {
   return mongoose.connection.readyState === 1;
 }
 
-export function createGuestSession(req, res) {
-  if (!req.user?.demo) {
-    return res.status(403).json({
-      success: false,
-      message: "Guest chat sessions are only available for demo users.",
-    });
-  }
-
+export function createGuestSession(_req, res) {
   const secret = getJwtSecret();
   if (!secret) {
     return res.status(500).json({
@@ -54,6 +48,27 @@ export function createGuestSession(req, res) {
     { expiresIn: "365d" },
   );
   return res.status(200).json({ success: true, token });
+}
+
+export async function factCheck(req, res) {
+  const answer = typeof req.body?.answer === "string" ? req.body.answer.trim() : "";
+  if (!answer || answer.length > 8000) {
+    return res.status(400).json({
+      success: false,
+      message: "A response between 1 and 8000 characters is required.",
+    });
+  }
+
+  try {
+    const report = await factCheckAnswer(answer);
+    return res.status(200).json({ success: true, ...report });
+  } catch (error) {
+    console.error("Fact check failed:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: error.message || "Unable to fact-check this response right now.",
+    });
+  }
 }
 
 function getClientHistory(history = []) {
@@ -93,6 +108,7 @@ export async function sendMessage(req, res) {
     ["internet", "web", "deep"].includes(req.body.searchMode)
       ? req.body.searchMode === "web" ? "internet" : req.body.searchMode
       : "none";
+  const assistantMode = req.body.assistantMode === "coding" ? "coding" : "chat";
   const ownerQuery = getOwnerQuery(req.user);
   let document = null;
 
@@ -165,6 +181,7 @@ export async function sendMessage(req, res) {
             searchResults: research?.sources ?? search?.sources ?? [],
             documentText: document?.text,
             documentName: document?.name,
+            assistantMode,
           });
 
       return res.status(200).json({
@@ -182,6 +199,7 @@ export async function sendMessage(req, res) {
         },
         sources: research?.sources ?? search?.sources ?? [],
         searchMode,
+        assistantMode,
         incognito: true,
         localOnly: true,
         documentName: document?.name,
@@ -228,6 +246,7 @@ export async function sendMessage(req, res) {
               searchResults: research?.sources ?? search?.sources ?? [],
               documentText: document?.text,
               documentName: document?.name,
+              assistantMode,
             }),
         chatId ? Promise.resolve(null) : generateTitle(trimmedMessage),
       ]);
@@ -244,6 +263,7 @@ export async function sendMessage(req, res) {
         chat,
         sources: research?.sources ?? search?.sources ?? [],
         searchMode,
+        assistantMode,
         localOnly: true,
         documentName: document?.name,
       });
@@ -333,6 +353,7 @@ export async function sendMessage(req, res) {
           searchResults: research?.sources ?? search?.sources ?? [],
           documentText: document?.text,
           documentName: document?.name,
+          assistantMode,
         });
   } catch (error) {
     console.error("AI/search response failed:", error.message);
@@ -357,6 +378,7 @@ export async function sendMessage(req, res) {
     chat = await chatModel.create({
       ...ownerQuery,
       title: await generateTitle(trimmedMessage),
+      metadata: { assistantMode },
     });
   }
 
@@ -386,6 +408,7 @@ export async function sendMessage(req, res) {
         ...getSenderFields(req.user),
         role: "user",
         content: trimmedMessage,
+        metadata: { assistantMode, ...(document ? { documentId: document.id } : {}) },
         ...(document
           ? {
               attachments: [{
@@ -393,7 +416,7 @@ export async function sendMessage(req, res) {
                 type: req.file?.mimetype || "application/octet-stream",
                 documentId: document.id,
               }],
-              metadata: { documentId: document.id },
+              metadata: { assistantMode, documentId: document.id },
             }
           : {}),
       });
@@ -406,6 +429,7 @@ export async function sendMessage(req, res) {
     metadata: {
       sources: searchSources,
       searchMode,
+      assistantMode,
       ...(document ? { documentId: document.id } : {}),
     },
   });
@@ -425,6 +449,7 @@ export async function sendMessage(req, res) {
     aiMessage,
     sources: searchSources,
     searchMode,
+    assistantMode,
     documentName: document?.name,
     document: document
       ? { id: String(document.id), name: document.name }
@@ -504,7 +529,10 @@ export async function importLocalChats(req, res) {
       chat = await chatModel.create({
         ...ownerQuery,
         title,
-        metadata: { localChatId: localChat.localId },
+        metadata: {
+          localChatId: localChat.localId,
+          assistantMode: localChat.assistantMode === "coding" ? "coding" : "chat",
+        },
       });
 
       const messages = localChat.messages
@@ -597,6 +625,7 @@ export async function getChats(req, res) {
     chats: chats.map((chat) => ({
       id: String(chat._id),
       title: chat.title,
+      assistantMode: chat.metadata?.assistantMode === "coding" ? "coding" : "chat",
       updatedAt: chat.updatedAt?.toISOString?.() ?? chat.updatedAt,
       messages: messagesByChat.get(String(chat._id)) ?? [],
       localOnly: false,

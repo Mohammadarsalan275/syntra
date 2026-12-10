@@ -23,7 +23,7 @@ function getJwtSecret() {
 }
 
 function isDemoAuthEnabled() {
-  return process.env.NODE_ENV !== "production" && process.env.DEMO_AUTH_ENABLED !== "false";
+  return process.env.NODE_ENV !== "production" && process.env.DEMO_AUTH_ENABLED === "true";
 }
 
 const demoUsers = new Map();
