@@ -11,6 +11,10 @@ import { factCheckAnswer } from "../service/fact-check.service.js";
 import { extractDocumentText } from "../service/document.service.js";
 import { deepSearchInternet, searchInternet } from "../service/internet.service.js";
 
+function normalizeAssistantMode(mode) {
+  return mode === "coding" || mode === "study" ? mode : "chat";
+}
+
 function getOwnerQuery(user) {
   return user.demo
     ? { guestId: String(user._id) }
@@ -108,7 +112,7 @@ export async function sendMessage(req, res) {
     ["internet", "web", "deep"].includes(req.body.searchMode)
       ? req.body.searchMode === "web" ? "internet" : req.body.searchMode
       : "none";
-  const assistantMode = req.body.assistantMode === "coding" ? "coding" : "chat";
+  const assistantMode = normalizeAssistantMode(req.body.assistantMode);
   const ownerQuery = getOwnerQuery(req.user);
   let document = null;
 
@@ -531,7 +535,7 @@ export async function importLocalChats(req, res) {
         title,
         metadata: {
           localChatId: localChat.localId,
-          assistantMode: localChat.assistantMode === "coding" ? "coding" : "chat",
+          assistantMode: normalizeAssistantMode(localChat.assistantMode),
         },
       });
 
@@ -625,7 +629,7 @@ export async function getChats(req, res) {
     chats: chats.map((chat) => ({
       id: String(chat._id),
       title: chat.title,
-      assistantMode: chat.metadata?.assistantMode === "coding" ? "coding" : "chat",
+      assistantMode: normalizeAssistantMode(chat.metadata?.assistantMode),
       updatedAt: chat.updatedAt?.toISOString?.() ?? chat.updatedAt,
       messages: messagesByChat.get(String(chat._id)) ?? [],
       localOnly: false,

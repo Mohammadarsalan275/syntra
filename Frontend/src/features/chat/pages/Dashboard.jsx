@@ -173,6 +173,24 @@ const codingSuggestions = [
   },
 ];
 
+const studySuggestions = [
+  {
+    title: 'Study a topic',
+    description: 'Get a structured guide with practice questions',
+    prompt: 'Create a study guide for [topic].',
+  },
+  {
+    title: 'Learn the basics',
+    description: 'Start with a beginner-friendly explanation',
+    prompt: 'Teach me the fundamentals of [topic].',
+  },
+  {
+    title: 'Prepare for an exam',
+    description: 'Review key ideas and likely questions',
+    prompt: 'Help me prepare for an exam on [topic].',
+  },
+];
+
 export default function Dashboard() {
   const [chats, setChats] = useState(loadChats);
   const initialChatIds = useRef(new Set(chats.map((chat) => chat.id)));
@@ -773,6 +791,28 @@ export default function Dashboard() {
           <span aria-hidden="true" className="font-mono text-xs font-semibold">{'</>'}</span>
           <span>AI Coding Assistant</span>
         </button>
+        <button
+          type="button"
+          onClick={() => switchWorkspaceMode('study')}
+          aria-pressed={workspaceMode === 'study' && !activeChatId}
+          className={`mt-2 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
+            workspaceMode === 'study' && !activeChatId
+              ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300'
+              : isDark
+                ? 'border-white/10 text-[#c5c5c5] hover:bg-[#262626]'
+                : 'border-slate-300 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="size-4 shrink-0">
+            <path
+              d="M4 5.5c2.8-.9 5.5-.5 8 1.2v13c-2.5-1.7-5.2-2.1-8-1.2v-13Zm16 0c-2.8-.9-5.5-.5-8 1.2v13c2.5-1.7 5.2-2.1 8-1.2v-13Z"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>Study Assistant</span>
+        </button>
 
         <button
           type="button"
@@ -992,7 +1032,11 @@ export default function Dashboard() {
               </svg>
             </button>
             <span className={`text-sm font-medium ${isDark ? 'text-[#ececec]' : 'text-slate-800'}`}>
-              {activeAssistantMode === 'coding' ? 'AI Coding Assistant' : 'Syntra'}
+              {activeAssistantMode === 'coding'
+                ? 'AI Coding Assistant'
+                : activeAssistantMode === 'study'
+                  ? 'Study Assistant'
+                  : 'Syntra'}
             </span>
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={`size-4 ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>
               <path d="m6 8 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1296,19 +1340,37 @@ export default function Dashboard() {
               <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center pb-10">
                 <div className="mb-8 text-center">
                   <div className="mx-auto mb-5 flex size-12 items-center justify-center rounded-2xl bg-violet-500/15 text-xl font-semibold text-violet-300">
-                    {activeAssistantMode === 'coding' ? '</>' : 'S'}
+                    {activeAssistantMode === 'coding'
+                      ? '</>'
+                      : activeAssistantMode === 'study'
+                        ? 'L'
+                        : 'S'}
                   </div>
                   <h1 className={`text-2xl font-semibold tracking-tight sm:text-3xl ${isDark ? 'text-[#f4f4f4]' : 'text-slate-900'}`}>
-                    {activeAssistantMode === 'coding' ? 'Your AI Coding Assistant' : 'What can I help with?'}
+                    {activeAssistantMode === 'coding'
+                      ? 'Your AI Coding Assistant'
+                      : activeAssistantMode === 'study'
+                        ? 'Study a topic'
+                        : 'What can I help with?'}
                   </h1>
                   {activeAssistantMode === 'coding' && (
                     <p className={`mt-2 text-sm ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
                       Explain code, translate it between languages, or plan a project structure.
                     </p>
                   )}
+                  {activeAssistantMode === 'study' && (
+                    <p className={`mt-2 text-sm ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
+                      Enter a topic for a structured guide with examples and exam questions.
+                    </p>
+                  )}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {(activeAssistantMode === 'coding' ? codingSuggestions : suggestions).map((suggestion) => (
+                  {(activeAssistantMode === 'coding'
+                    ? codingSuggestions
+                    : activeAssistantMode === 'study'
+                      ? studySuggestions
+                      : suggestions
+                  ).map((suggestion) => (
                     <button
                       key={suggestion.title}
                       type="button"
@@ -1405,8 +1467,20 @@ export default function Dashboard() {
                 }}
                 onKeyDown={handleComposerKeyDown}
                 rows={1}
-                placeholder={activeAssistantMode === 'coding' ? 'Ask about code or describe a project' : 'Message Syntra'}
-                aria-label={activeAssistantMode === 'coding' ? 'Message the AI Coding Assistant' : 'Message Syntra'}
+                placeholder={
+                  activeAssistantMode === 'coding'
+                    ? 'Ask about code or describe a project'
+                    : activeAssistantMode === 'study'
+                      ? 'Enter a topic to study'
+                      : 'Message Syntra'
+                }
+                aria-label={
+                  activeAssistantMode === 'coding'
+                    ? 'Message the AI Coding Assistant'
+                    : activeAssistantMode === 'study'
+                      ? 'Enter a topic to study'
+                      : 'Message Syntra'
+                }
                 className={`block max-h-{180px} min-h-11 w-full resize-none bg-transparent px-3 py-3 text-sm leading-5 outline-none ${
                   isDark
                     ? 'text-white placeholder:text-[#8e8e8e]'
