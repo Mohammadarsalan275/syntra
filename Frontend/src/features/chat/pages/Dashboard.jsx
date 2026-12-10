@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   deleteChat as deleteChatRequest,
   factCheckAnswer as requestFactCheck,
@@ -12,6 +14,72 @@ const STORAGE_KEY = 'syntra-chat-history';
 const THEME_STORAGE_KEY = 'syntra-theme';
 const MAX_DOCUMENT_SIZE = 10 * 1024 * 1024;
 const DOCUMENT_EXTENSIONS = /\.(pdf|docx|txt)$/i;
+
+function prepareMarkdown(content) {
+  let markdown = content
+    .replace(
+      /(^|[\s([{])\*([^*\n]+)\*\*(?=$|[\s.,!?;:)])/gm,
+      '$1**$2**',
+    )
+    .replace(
+      /(^|[\s([{])\*\*([^*\n]+)\*(?=$|[\s.,!?;:)])/gm,
+      '$1**$2**',
+    );
+
+  const outsideCode = markdown
+    .replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)/g, '')
+    .replace(/`+[^`\n]*`+/g, '')
+    .split('\n')
+    .map((line) => line.replace(/^ {0,3}[*+-]\s+/, ''))
+    .join('\n');
+
+  if ((outsideCode.match(/(?<!\\)\*\*/g)?.length ?? 0) % 2 === 1) {
+    markdown += '**';
+  }
+  if ((outsideCode.match(/(?<!\\)(?<!\*)\*(?!\*)/g)?.length ?? 0) % 2 === 1) {
+    markdown += '*';
+  }
+
+  return markdown;
+}
+
+const markdownComponents = {
+  a: ({ children, href, title }) => (
+    <a href={href} title={title} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  ),
+  blockquote: ({ children }) => <blockquote>{children}</blockquote>,
+  code: ({ children, className }) => (
+    <code className={className ? `markdown-code-block ${className}` : undefined}>
+      {children}
+    </code>
+  ),
+  h1: ({ children }) => <h1>{children}</h1>,
+  h2: ({ children }) => <h2>{children}</h2>,
+  h3: ({ children }) => <h3>{children}</h3>,
+  hr: () => <hr />,
+  img: ({ src, alt, title }) => <img src={src} alt={alt ?? ''} title={title} />,
+  ol: ({ children }) => <ol>{children}</ol>,
+  p: ({ children }) => <p>{children}</p>,
+  pre: ({ children }) => <pre>{children}</pre>,
+  table: ({ children }) => (
+    <div className="markdown-table-scroll">
+      <table>{children}</table>
+    </div>
+  ),
+  ul: ({ children }) => <ul>{children}</ul>,
+};
+
+function MarkdownContent({ content, isDark }) {
+  return (
+    <div className={`markdown-content ${isDark ? 'markdown-content--dark' : 'markdown-content--light'}`}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+        {prepareMarkdown(content)}
+      </ReactMarkdown>
+    </div>
+  );
+}
 
 function loadChats() {
   try {
@@ -966,9 +1034,13 @@ export default function Dashboard() {
                       {chatMessage.role === 'user' ? 'You' : 'S'}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className={`whitespace-pre-wrap pt-1.5 text-[15px] leading-7 ${isDark ? 'text-[#ececec]' : 'text-slate-800'}`}>
-                        {chatMessage.content}
-                      </p>
+                      {chatMessage.role === 'assistant' ? (
+                        <MarkdownContent content={chatMessage.content} isDark={isDark} />
+                      ) : (
+                        <p className={`whitespace-pre-wrap pt-1.5 text-[15px] leading-7 ${isDark ? 'text-[#ececec]' : 'text-slate-800'}`}>
+                          {chatMessage.content}
+                        </p>
+                      )}
                       {chatMessage.documentName && (
                         <p className={`mt-2 text-xs ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>
                           Attached: {chatMessage.documentName}
