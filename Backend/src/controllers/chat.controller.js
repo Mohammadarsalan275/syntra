@@ -175,14 +175,14 @@ export async function sendMessage(req, res) {
       const search = searchMode === "internet"
         ? await searchInternet(trimmedMessage)
         : null;
-      const result = research && !document
-        ? research.report
-        : await generateResponse(trimmedMessage, history, {
-            searchResults: research?.sources ?? search?.sources ?? [],
-            documentText: document?.text,
-            documentName: document?.name,
-            assistantMode,
-          });
+      const result = await generateResponse(trimmedMessage, history, {
+        searchResults: research?.sources ?? search?.sources ?? [],
+        researchReport: research?.report,
+        isDeepSearch: searchMode === "deep",
+        documentText: document?.text,
+        documentName: document?.name,
+        assistantMode,
+      });
 
       return res.status(200).json({
         success: true,
@@ -240,14 +240,14 @@ export async function sendMessage(req, res) {
         });
       }
       const [result, title] = await Promise.all([
-        research && !document
-          ? Promise.resolve(research.report)
-          : generateResponse(trimmedMessage, history, {
-              searchResults: research?.sources ?? search?.sources ?? [],
-              documentText: document?.text,
-              documentName: document?.name,
-              assistantMode,
-            }),
+        generateResponse(trimmedMessage, history, {
+          searchResults: research?.sources ?? search?.sources ?? [],
+          researchReport: research?.report,
+          isDeepSearch: searchMode === "deep",
+          documentText: document?.text,
+          documentName: document?.name,
+          assistantMode,
+        }),
         chatId ? Promise.resolve(null) : generateTitle(trimmedMessage),
       ]);
       const chat = {
@@ -347,14 +347,14 @@ export async function sendMessage(req, res) {
       research = await deepSearchInternet(trimmedMessage);
     }
 
-    result = research && !document
-      ? research.report
-      : await generateResponse(trimmedMessage, history, {
-          searchResults: research?.sources ?? search?.sources ?? [],
-          documentText: document?.text,
-          documentName: document?.name,
-          assistantMode,
-        });
+    result = await generateResponse(trimmedMessage, history, {
+      searchResults: research?.sources ?? search?.sources ?? [],
+      researchReport: research?.report,
+      isDeepSearch: searchMode === "deep",
+      documentText: document?.text,
+      documentName: document?.name,
+      assistantMode,
+    });
   } catch (error) {
     console.error("AI/search response failed:", error.message);
     return res.status(503).json({

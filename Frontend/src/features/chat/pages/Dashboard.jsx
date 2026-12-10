@@ -824,6 +824,39 @@ export default function Dashboard() {
           Search the web for current information.
         </p>
 
+        <button
+          type="button"
+          onClick={() =>
+            setSearchMode((mode) => (mode === 'deep' ? 'none' : 'deep'))
+          }
+          aria-pressed={searchMode === 'deep'}
+          disabled={isSending}
+          className={`mt-2 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            searchMode === 'deep'
+              ? 'border-violet-400/40 bg-violet-400/10 text-violet-300'
+              : isDark
+                ? 'border-white/10 text-[#c5c5c5] hover:bg-[#262626]'
+                : 'border-slate-300 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="size-4 shrink-0">
+            <path
+              d="M12 3v3m0 12v3M3 12h3m12 0h3M5.64 5.64l2.12 2.12m8.48 8.48 2.12 2.12m0-12.72-2.12 2.12m-8.48 8.48-2.12 2.12"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+            <circle cx="12" cy="12" r="3.5" stroke="currentColor" strokeWidth="1.6" />
+          </svg>
+          <span className="min-w-0 flex-1">Deep Search</span>
+          <span className="text-[10px] uppercase tracking-wide">
+            {searchMode === 'deep' ? 'On' : 'Off'}
+          </span>
+        </button>
+        <p className={`px-3 pt-1 text-[11px] leading-4 ${isDark ? 'text-[#777]' : 'text-slate-500'}`}>
+          Researches multiple sources for a more detailed answer.
+        </p>
+
         <div className="mt-8 min-h-0 flex-1 overflow-y-auto">
           <p className={`mb-2 px-3 text-xs font-medium ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>Recent</p>
           {savedChats.length === 0 ? (
@@ -987,23 +1020,6 @@ export default function Dashboard() {
         <div className={`flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6 ${
           isDark ? 'border-white/10' : 'border-slate-200'
         }`}>
-          <button
-            type="button"
-            aria-pressed={searchMode === 'deep'}
-            disabled={isSending}
-            onClick={() =>
-              setSearchMode((mode) => (mode === 'deep' ? 'none' : 'deep'))
-            }
-            className={`rounded-full border px-3 py-1.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
-              searchMode === 'deep'
-                ? 'border-violet-400/50 bg-violet-400/15 text-violet-200'
-                : isDark
-                  ? 'border-white/10 text-[#a3a3a3] hover:border-white/25 hover:text-white'
-                  : 'border-slate-300 text-slate-600 hover:border-slate-400 hover:text-slate-900'
-            }`}
-          >
-            Deep search
-          </button>
           <button
             type="button"
             onClick={toggleIncognito}
