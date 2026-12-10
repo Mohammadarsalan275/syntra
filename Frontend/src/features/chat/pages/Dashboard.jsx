@@ -796,6 +796,34 @@ export default function Dashboard() {
           Checks new responses against web sources.
         </p>
 
+        <button
+          type="button"
+          onClick={() =>
+            setSearchMode((mode) => (mode === 'internet' ? 'none' : 'internet'))
+          }
+          aria-pressed={searchMode === 'internet'}
+          disabled={isSending}
+          className={`mt-2 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            searchMode === 'internet'
+              ? 'border-sky-400/40 bg-sky-400/10 text-sky-300'
+              : isDark
+                ? 'border-white/10 text-[#c5c5c5] hover:bg-[#262626]'
+                : 'border-slate-300 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="size-4 shrink-0">
+            <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.7" />
+            <path d="m15.5 15.5 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+          </svg>
+          <span className="min-w-0 flex-1">Internet Search</span>
+          <span className="text-[10px] uppercase tracking-wide">
+            {searchMode === 'internet' ? 'On' : 'Off'}
+          </span>
+        </button>
+        <p className={`px-3 pt-1 text-[11px] leading-4 ${isDark ? 'text-[#777]' : 'text-slate-500'}`}>
+          Search the web for current information.
+        </p>
+
         <div className="mt-8 min-h-0 flex-1 overflow-y-auto">
           <p className={`mb-2 px-3 text-xs font-medium ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>Recent</p>
           {savedChats.length === 0 ? (
@@ -959,23 +987,6 @@ export default function Dashboard() {
         <div className={`flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6 ${
           isDark ? 'border-white/10' : 'border-slate-200'
         }`}>
-          <button
-            type="button"
-            aria-pressed={searchMode === 'internet'}
-            disabled={isSending}
-            onClick={() =>
-              setSearchMode((mode) => (mode === 'internet' ? 'none' : 'internet'))
-            }
-            className={`rounded-full border px-3 py-1.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
-              searchMode === 'internet'
-                ? 'border-sky-400/50 bg-sky-400/15 text-sky-200'
-                : isDark
-                  ? 'border-white/10 text-[#a3a3a3] hover:border-white/25 hover:text-white'
-                  : 'border-slate-300 text-slate-600 hover:border-slate-400 hover:text-slate-900'
-            }`}
-          >
-            Internet search
-          </button>
           <button
             type="button"
             aria-pressed={searchMode === 'deep'}
