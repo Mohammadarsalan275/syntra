@@ -1,0 +1,11 @@
+{
+  "name": "syntra",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently --kill-others-on-fail --names \"Backend,Frontend\" --prefix-colors \"blue,green\" \"npm run dev --prefix Backend\" \"wait-on --timeout 60000 http://127.0.0.1:3000/health && npm run dev --prefix Frontend\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "wait-on": "^9.5.1"
+  }
+}

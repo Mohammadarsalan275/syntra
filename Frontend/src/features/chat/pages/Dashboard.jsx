@@ -173,6 +173,17 @@ const codingSuggestions = [
   },
 ];
 
+const documentActions = [
+  {
+    label: 'Summarize',
+    prompt: 'Summarize the attached document by section. Include its main ideas, conclusions, and important details.',
+  },
+  {
+    label: 'Extract key info',
+    prompt: 'Extract the important information from the attached document. List key facts, dates, names, figures, requirements, and action items. Preserve exact details and do not infer anything that is not stated.',
+  },
+];
+
 const studySuggestions = [
   {
     title: 'Study a topic',
@@ -699,6 +710,11 @@ export default function Dashboard() {
 
     setDocumentFile(file);
     setActionError('');
+  }
+
+  function runDocumentAction(prompt) {
+    if (isSending || (!documentFile && !activeDocument?.documentId)) return;
+    void sendContent(prompt);
   }
 
   function handleComposerKeyDown(event) {
@@ -1414,35 +1430,43 @@ export default function Dashboard() {
                 className="hidden"
               />
               {activeDocument && !documentFile && (
-                <p className={`mb-2 px-3 text-xs ${isDark ? 'text-[#a3a3a3]' : 'text-slate-500'}`}>
-                  Using saved document: {activeDocument.documentName}
-                </p>
+                <div className={`mb-2 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 ${
+                  isDark ? 'bg-white/5' : 'bg-white'
+                }`}>
+                  <span className="min-w-0 flex-1 truncate text-xs">
+                    Using saved document: {activeDocument.documentName}
+                  </span>
+                  {documentActions.map((action) => (
+                    <button
+                      key={action.label}
+                      type="button"
+                      disabled={isSending}
+                      onClick={() => runDocumentAction(action.prompt)}
+                      aria-label={`${action.label} saved document`}
+                      className="rounded-full border border-violet-400/30 px-3 py-1 text-xs text-violet-300 transition hover:bg-violet-400/10 disabled:opacity-50"
+                    >
+                      {action.label}
+                    </button>
+                  ))}
+                </div>
               )}
               {documentFile && (
                 <div className={`mb-2 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 ${
                   isDark ? 'bg-white/5' : 'bg-white'
                 }`}>
                   <span className="min-w-0 flex-1 truncate text-xs">{documentFile.name}</span>
-                  <button
-                    type="button"
-                    disabled={isSending}
-                    onClick={() => void sendContent(
-                      'Summarize the attached document by section. Include its main ideas, conclusions, and important details.',
-                    )}
-                    className="rounded-full border border-violet-400/30 px-3 py-1 text-xs text-violet-300 transition hover:bg-violet-400/10 disabled:opacity-50"
-                  >
-                    Summarize
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSending}
-                    onClick={() => void sendContent(
-                      'Extract the important information from the attached document. List key facts, dates, names, figures, requirements, and action items. Do not infer details that are not stated.',
-                    )}
-                    className="rounded-full border border-violet-400/30 px-3 py-1 text-xs text-violet-300 transition hover:bg-violet-400/10 disabled:opacity-50"
-                  >
-                    Extract key info
-                  </button>
+                  {documentActions.map((action) => (
+                    <button
+                      key={action.label}
+                      type="button"
+                      disabled={isSending}
+                      onClick={() => runDocumentAction(action.prompt)}
+                      aria-label={`${action.label} attached document`}
+                      className="rounded-full border border-violet-400/30 px-3 py-1 text-xs text-violet-300 transition hover:bg-violet-400/10 disabled:opacity-50"
+                    >
+                      {action.label}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     disabled={isSending}
@@ -1455,6 +1479,11 @@ export default function Dashboard() {
                     Remove
                   </button>
                 </div>
+              )}
+              {(documentFile || activeDocument) && (
+                <p className={`mb-2 px-3 text-[11px] ${isDark ? 'text-[#8e8e8e]' : 'text-slate-500'}`}>
+                  Choose Summarize or Extract key info to run it directly; no message is needed.
+                </p>
               )}
               <textarea
                 ref={textareaRef}
