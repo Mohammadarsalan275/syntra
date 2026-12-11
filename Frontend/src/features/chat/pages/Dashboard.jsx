@@ -217,7 +217,7 @@ export default function Dashboard() {
   const [chatTitleDraft, setChatTitleDraft] = useState('');
   const [actionError, setActionError] = useState('');
   const [copiedMessageId, setCopiedMessageId] = useState('');
-  const [factCheckerEnabled, setFactCheckerEnabled] = useState(true);
+  const [factCheckerEnabled, setFactCheckerEnabled] = useState(false);
   const [factChecks, setFactChecks] = useState({});
   const [documentFile, setDocumentFile] = useState(null);
   const textareaRef = useRef(null);
@@ -731,12 +731,14 @@ export default function Dashboard() {
           type="button"
           aria-label="Close chat history"
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 z-20 bg-black/50 md:hidden"
+          className="fixed inset-0 z-20 bg-black/50"
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-{260px} shrink-0 flex-col p-3 transition-transform duration-200 md:static md:translate-x-0 ${
+        id="chat-history-sidebar"
+        aria-label="Chat history and settings"
+        className={`fixed inset-y-0 left-0 z-30 flex w-{260px} shrink-0 flex-col p-3 transition-transform duration-200 ${
           isDark ? 'bg-[#171717]' : 'bg-slate-100'
         } ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
@@ -750,7 +752,7 @@ export default function Dashboard() {
             type="button"
             aria-label="Close sidebar"
             onClick={() => setSidebarOpen(false)}
-            className={`rounded-lg p-2 transition md:hidden ${
+            className={`rounded-lg p-2 transition ${
               isDark
                 ? 'text-[#a3a3a3] hover:bg-[#262626] hover:text-white'
                 : 'text-slate-500 hover:bg-slate-200 hover:text-slate-900'
@@ -1036,8 +1038,10 @@ export default function Dashboard() {
             <button
               type="button"
               aria-label="Open chat history"
+              aria-controls="chat-history-sidebar"
+              aria-expanded={sidebarOpen}
               onClick={() => setSidebarOpen(true)}
-              className={`rounded-lg p-2 transition md:hidden ${
+              className={`rounded-lg p-2 transition ${
                 isDark
                   ? 'text-[#c5c5c5] hover:bg-white/10'
                   : 'text-slate-600 hover:bg-slate-100'
